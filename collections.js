@@ -25,7 +25,7 @@
     artwork: "Art Work & 3D",
   };
 
-  const CATALOG_ITEMS = [
+  let CATALOG_ITEMS = [
     {
       name: "Resurrection Gold Frame",
       category: "frames",
@@ -932,6 +932,104 @@
 
   syncPriceUI();
   render();
+
+  const SUPABASE_URL = "https://nhqewkbztfmlophtzqmk.supabase.co";
+  const SUPABASE_KEY = "sb_publishable_K1zyH5jkmCBZ-wHVCXd32g_7JTzuYvl";
+
+  function formatInr(amount) {
+    const n = Number(amount) || 0;
+    return "₹" + n.toLocaleString("en-IN");
+  }
+
+  function mapSupabaseFrame(row) {
+    const catMap = {
+      "Photo Frames": "frames",
+      "3D Shadow Boxes": "shadow",
+      "Wall Art & Murals": "wall",
+      "Frame Materials": "materials",
+    };
+    const themeMap = {
+      Hindu: "hindu",
+      Christian: "christian",
+      Muslim: "muslim",
+      Artwork: "artwork",
+      "Nature & Kerala": "artwork",
+      "Family & Collage": "artwork",
+    };
+    const highlightMap = {
+      Popular: "popular",
+      "Best Sale": "sale",
+      New: "new",
+      "High Demand": "hot",
+    };
+    const finishMap = {
+      Gold: { key: "gold", hex: "#d4a843" },
+      "Matte Black": { key: "black", hex: "#1c1c1c" },
+      "Solid Teak": { key: "teak", hex: "#7d4e2d" },
+      Silver: { key: "silver", hex: "#c0c5ce" },
+      White: { key: "white", hex: "#ffffff" },
+      Acrylic: { key: "acrylic", hex: "#e3e7ec" },
+    };
+
+    const rawHighlights = Array.isArray(row.highlights) ? row.highlights : [];
+    const rawFinishes = Array.isArray(row.finishes) && row.finishes.length
+      ? row.finishes
+      : ["Gold"];
+
+    const finishes = rawFinishes.map((f) => (finishMap[f] ? finishMap[f].key : "gold"));
+    const swatches = rawFinishes.map((f) => (finishMap[f] ? finishMap[f].hex : "#d4a843"));
+    const primaryHex = swatches[0] || "#d4a843";
+    const priceNum = Number(row.selling_price) || 0;
+    const oldMrp = row.old_mrp != null ? Number(row.old_mrp) : null;
+
+    const fallbackSvg = `<svg viewBox="0 0 220 260" fill="none" xmlns="http://www.w3.org/2000/svg">
+      <g filter="drop-shadow(0 16px 24px rgba(0,0,0,0.16))">
+        <rect x="42" y="32" width="136" height="196" rx="4" fill="${primaryHex}"/>
+        <rect x="54" y="44" width="112" height="172" fill="#FFFFFF"/>
+        <rect x="64" y="54" width="92" height="152" fill="#EFE8DC"/>
+      </g>
+    </svg>`;
+
+    return {
+      id: row.id,
+      name: row.name || "Raigon Frame",
+      category: catMap[row.category] || "frames",
+      theme: themeMap[row.theme] || "artwork",
+      highlights: rawHighlights.map((h) => highlightMap[h]).filter(Boolean),
+      finishes,
+      swatches,
+      material: row.material_specs || "",
+      price: formatInr(priceNum),
+      oldPrice: oldMrp && oldMrp > priceNum ? formatInr(oldMrp) : undefined,
+      priceNum,
+      badges: rawHighlights.slice(0, 2),
+      img: row.image_url || undefined,
+      svg: row.image_url ? undefined : (row.svg_markup || fallbackSvg),
+    };
+  }
+
+  async function loadFramesFromSupabase() {
+    try {
+      const res = await fetch(
+        `${SUPABASE_URL}/rest/v1/frame_collection?select=*&status=eq.Published&order=created_at.desc`,
+        {
+          headers: {
+            apikey: SUPABASE_KEY,
+            Authorization: `Bearer ${SUPABASE_KEY}`,
+          },
+        }
+      );
+      if (!res.ok) return;
+      const rows = await res.json();
+      if (!Array.isArray(rows)) return;
+      CATALOG_ITEMS = rows.map(mapSupabaseFrame);
+      render();
+    } catch (_) {
+      // Keep default catalog items if offline or table not yet created
+    }
+  }
+
+  loadFramesFromSupabase();
 
   /* Full-Card Flowing Silk Splines + Scroll Reveal */
   const ctaBannerCard = document.getElementById("ctaBannerCard");
